@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ResumeAI — Analyzer & Job Matcher</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%236366f1'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial' font-size='34' font-weight='bold' fill='white'%3ER%3C/text%3E%3C/svg%3E">
   <link
     href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap"
     rel="stylesheet">
@@ -96,18 +97,6 @@
 
     .nav-tab:hover {
       background: var(--bg3)
-    }
-
-    .user-badge {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 6px 14px;
-      background: var(--bg4);
-      border-radius: 100px;
-      font-size: 13px;
-      color: var(--text2);
-      cursor: pointer
     }
 
     .user-dot {
@@ -969,22 +958,24 @@
       <div class="auth-card">
         <div class="auth-title" id="authTitle">Welcome back</div>
         <div class="auth-sub" id="authSub">Sign in to analyze your resume with AI</div>
-        <div id="nameField" class="field" style="display:none">
-          <label>Full name</label>
-          <input type="text" id="fullName" placeholder="Mudassir Beg">
-        </div>
-        <div class="field">
-          <label>Email address</label>
-          <input type="email" id="authEmail" placeholder="you@example.com" value="demo@resumeai.com">
-        </div>
-        <div class="field">
-          <label>Password</label>
-          <div class="pass-wrap">
-            <input type="password" id="authPassword" placeholder="••••••••" value="demo123">
-            <span class="pass-eye" onclick="togglePassword()">👁️</span>
+        <form onsubmit="event.preventDefault(); handleAuth();">
+          <div id="nameField" class="field" style="display:none">
+            <label for="fullName">Full name</label>
+            <input type="text" id="fullName" placeholder="Mudassir Beg" autocomplete="name">
           </div>
-        </div>
-        <button class="btn-primary" id="authBtn" onclick="handleAuth()">Sign in</button>
+          <div class="field">
+            <label for="authEmail">Email address</label>
+            <input type="email" id="authEmail" placeholder="you@example.com" value="demo@resumeai.com" autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="authPassword">Password</label>
+            <div class="pass-wrap">
+              <input type="password" id="authPassword" placeholder="••••••••" value="demo123" autocomplete="current-password">
+              <span class="pass-eye" onclick="togglePassword()">👁️</span>
+            </div>
+          </div>
+          <button type="submit" class="btn-primary" id="authBtn">Sign in</button>
+        </form>
         <div style="text-align:center;margin-top:12px">
           <a href="#" onclick="showPage('landing')" style="font-size:13px;color:var(--text2);text-decoration:none">←
             Return to Index</a>
@@ -1008,7 +999,7 @@
 
     <div class="upload-zone" id="uploadZone" ondragover="onDrag(event,true)" ondragleave="onDrag(event,false)"
       ondrop="onDrop(event)">
-      <input type="file" accept=".pdf,.txt" onchange="onFileSelect(event)" id="fileInput">
+      <input type="file" accept=".pdf,.txt" onchange="onFileSelect(event)" id="fileInput" aria-label="Upload resume PDF or TXT file">
       <div class="upload-icon">📄</div>
       <div class="upload-title">Drop your resume here</div>
       <div class="upload-hint">PDF or TXT • Max 10MB</div>
@@ -1032,8 +1023,8 @@
     </div>
 
     <div style="margin-bottom:1rem">
-      <div style="font-family:'Syne',sans-serif;font-size:1rem;font-weight:700;margin-bottom:4px">Or describe your
-        resume</div>
+      <label for="resumeText" style="display:block;font-family:'Syne',sans-serif;font-size:1rem;font-weight:700;margin-bottom:4px">Or describe your
+        resume</label>
       <div style="font-size:13px;color:var(--text2);margin-bottom:8px">Paste your resume text or describe your
         experience</div>
       <textarea id="resumeText"
@@ -1059,6 +1050,7 @@
         <div class="pulse-dot"></div>
       </div>
     </div>
+    <div id="resultsError" style="display:none"></div>
     <div id="resultsContent" style="display:none"></div>
   </div>
 
@@ -1095,15 +1087,37 @@
       { icon: '🔧', name: 'Plumber', tags: ['Pipe Fitting'] },
       { icon: '✍️', name: 'Writer', tags: ['Copywriting', 'Editing'] },
       { icon: '🧠', name: 'Psychologist', tags: ['Counseling', 'Therapy'] },
-      { icon: '🩺', name: 'Doctor', tags: ['Sergeon', 'healthcare', 'Diagnosis & Treatment', 'Medical License', 'Board Certified'] }
+      { icon: '🩺', name: 'Doctor', tags: ['Surgeon', 'Healthcare', 'Diagnosis & Treatment', 'Medical License', 'Board Certified'] }
     ];
 
+    const MAX_FILE_BYTES = 10 * 1024 * 1024;
     let authMode = 'login', currentUser = null, selectedRoles = [], uploadedFile = null, analysisHistory = [];
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
 
     function init() {
       renderRoles();
       const saved = localStorage.getItem('resumeai_user');
-      if (saved) { currentUser = JSON.parse(saved); onLogin(); }
+      if (saved) {
+        try {
+          currentUser = JSON.parse(saved);
+          if (currentUser && currentUser.email) {
+            onLogin();
+          } else {
+            localStorage.removeItem('resumeai_user');
+          }
+        } catch (e) {
+          localStorage.removeItem('resumeai_user');
+          currentUser = null;
+        }
+      }
     }
 
     function goHome() {
@@ -1172,18 +1186,28 @@
     }
 
     function onLogin() {
-      document.getElementById('authPage').classList.remove('active');
-      document.getElementById('uploadPage').classList.add('active');
       document.getElementById('navTabs').style.display = 'flex';
       document.getElementById('userBadge').style.display = 'flex';
-      document.getElementById('userInitials').textContent = currentUser.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
-      document.getElementById('userName').textContent = currentUser.name.split(' ')[0];
+      const displayName = (currentUser.name || 'User').trim() || 'User';
+      document.getElementById('userInitials').textContent = displayName.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+      document.getElementById('userName').textContent = displayName.split(/\s+/)[0];
       loadHistory();
+      showPage('upload');
     }
 
     function logout() {
       localStorage.removeItem('resumeai_user');
-      currentUser = null; selectedRoles = []; uploadedFile = null;
+      currentUser = null;
+      selectedRoles = [];
+      analysisHistory = [];
+      document.querySelectorAll('#rolesGrid .role-chip.selected').forEach(el => el.classList.remove('selected'));
+      clearFile();
+      document.getElementById('resumeText').value = '';
+      document.getElementById('resultsContent').innerHTML = '';
+      document.getElementById('resultsContent').style.display = 'none';
+      document.getElementById('resultsError').innerHTML = '';
+      document.getElementById('resultsError').style.display = 'none';
+      renderHistory();
       document.getElementById('navTabs').style.display = 'none';
       document.getElementById('userBadge').style.display = 'none';
       showPage('landing');
@@ -1193,9 +1217,10 @@
     function showPage(p) {
       document.querySelectorAll('.page').forEach(el => el.classList.remove('active'));
       document.getElementById(p + 'Page').classList.add('active');
+      const activeTab = p === 'history' ? 'history' : 'upload';
       document.querySelectorAll('.nav-tab').forEach((el, i) => {
         const pages = ['upload', 'history'];
-        el.classList.toggle('active', pages[i] === p);
+        el.classList.toggle('active', pages[i] === activeTab);
       });
     }
 
@@ -1207,6 +1232,17 @@
     }
     function onFileSelect(e) { if (e.target.files[0]) setFile(e.target.files[0]); }
     function setFile(f) {
+      const lowerName = (f.name || '').toLowerCase();
+      if (!lowerName.endsWith('.pdf') && !lowerName.endsWith('.txt')) {
+        toast('⚠️ Please choose a .pdf or .txt file');
+        document.getElementById('fileInput').value = '';
+        return;
+      }
+      if (f.size > MAX_FILE_BYTES) {
+        toast('⚠️ File exceeds 10MB limit');
+        document.getElementById('fileInput').value = '';
+        return;
+      }
       uploadedFile = f;
       document.getElementById('fileChosen').style.display = 'flex';
       document.getElementById('fileName').textContent = f.name;
@@ -1226,6 +1262,7 @@
 
       showPage('results');
       document.getElementById('loadingState').style.display = 'block';
+      document.getElementById('resultsError').style.display = 'none';
       document.getElementById('resultsContent').style.display = 'none';
 
       try {
@@ -1233,7 +1270,10 @@
         renderResults(result, roles);
         saveHistory(result, roles);
       } catch (e) {
-        document.getElementById('loadingState').innerHTML = `<div style="text-align:center;padding:3rem"><div style="font-size:3rem">⚠️</div><div style="font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700;margin:1rem 0">Analysis failed</div><div style="color:var(--text2);font-size:13px;margin-bottom:1.5rem">${e.message}</div><button class="retry-btn" onclick="showPage('upload')">← Try again</button></div>`;
+        document.getElementById('loadingState').style.display = 'none';
+        const errEl = document.getElementById('resultsError');
+        errEl.style.display = 'block';
+        errEl.innerHTML = `<div style="text-align:center;padding:3rem"><div style="font-size:3rem">⚠️</div><div style="font-family:'Syne',sans-serif;font-size:1.1rem;font-weight:700;margin:1rem 0">Analysis failed</div><div style="color:var(--text2);font-size:13px;margin-bottom:1.5rem">${escapeHtml(e.message)}</div><button class="retry-btn" onclick="showPage('upload')">← Try again</button></div>`;
       }
     }
 
@@ -1247,7 +1287,14 @@
         method: 'POST',
         body: formData
       });
-      if (!resp.ok) throw new Error('API error ' + resp.status);
+      if (!resp.ok) {
+        let errMsg = 'API error ' + resp.status;
+        try {
+          const errData = await resp.json();
+          if (errData && errData.message) errMsg = errData.message;
+        } catch (_e) {}
+        throw new Error(errMsg);
+      }
       const data = await resp.json();
       return data;
     }
@@ -1269,6 +1316,11 @@
 
       const animeImg = sc >= 75 ? 'happy_anime.png' : 'sad_anime.png';
 
+      const presentSkills = data.presentSkills || [];
+      const missingSkills = data.missingSkills || [];
+      const suggestedSkills = data.suggestedSkills || [];
+      const jobMatches = (data.jobMatches || []).slice().sort((a, b) => b.match - a.match);
+
       el.innerHTML = `
     <div class="results-header" style="position:relative;justify-content:space-between">
       <div style="display:flex;align-items:center;gap:1.5rem">
@@ -1285,10 +1337,10 @@
           </div>
         </div>
         <div class="results-meta">
-          <div class="results-title">${data.candidateName || 'Your Resume'}</div>
-          <div class="results-sub" style="margin-bottom:8px">${data.summary || 'Analysis complete'}</div>
+          <div class="results-title">${escapeHtml(data.candidateName || 'Your Resume')}</div>
+          <div class="results-sub" style="margin-bottom:8px">${escapeHtml(data.summary || 'Analysis complete')}</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            ${roles.slice(0, 3).map(r => `<span class="skill-tag suggested">${r}</span>`).join('')}
+            ${roles.slice(0, 3).map(r => `<span class="skill-tag suggested">${escapeHtml(r)}</span>`).join('')}
           </div>
         </div>
       </div>
@@ -1300,15 +1352,15 @@
 
     <div class="stats-row">
       <div class="stat-box">
-        <div class="stat-num" style="color:var(--green)">${(data.presentSkills || []).length}</div>
+        <div class="stat-num" style="color:var(--green)">${presentSkills.length}</div>
         <div class="stat-lbl">Skills found</div>
       </div>
       <div class="stat-box">
-        <div class="stat-num" style="color:var(--red)">${(data.missingSkills || []).length}</div>
+        <div class="stat-num" style="color:var(--red)">${missingSkills.length}</div>
         <div class="stat-lbl">Skills missing</div>
       </div>
       <div class="stat-box">
-        <div class="stat-num" style="color:var(--accent2)">${(data.jobMatches || []).length}</div>
+        <div class="stat-num" style="color:var(--accent2)">${jobMatches.length}</div>
         <div class="stat-lbl">Job matches</div>
       </div>
     </div>
@@ -1326,11 +1378,11 @@
         ${Object.entries(bd).map(([k, v]) => `
           <div class="ats-bar-wrap">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
-              <span style="font-size:13px;text-transform:capitalize;color:var(--text2)">${k}</span>
-              <span style="font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:${getScoreColor(v)}">${v}%</span>
+              <span style="font-size:13px;text-transform:capitalize;color:var(--text2)">${escapeHtml(k)}</span>
+              <span style="font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:${getScoreColor(v)}">${Number(v)}%</span>
             </div>
             <div class="ats-bar-bg">
-              <div class="ats-bar-fill" style="width:${v}%;background:${getScoreColor(v)}"></div>
+              <div class="ats-bar-fill" style="width:${Number(v)}%;background:${getScoreColor(v)}"></div>
             </div>
           </div>
         `).join('')}
@@ -1346,7 +1398,7 @@
           </div>
         </div>
         <div class="skill-tags">
-          ${(data.presentSkills || []).map(s => `<span class="skill-tag present">${s}</span>`).join('')}
+          ${presentSkills.length ? presentSkills.map(s => `<span class="skill-tag present">${escapeHtml(s)}</span>`).join('') : '<span style="font-size:13px;color:var(--text3)">No target skills detected yet</span>'}
         </div>
       </div>
 
@@ -1360,7 +1412,7 @@
           </div>
         </div>
         <div class="skill-tags">
-          ${(data.missingSkills || []).map(s => `<span class="skill-tag missing">${s}</span>`).join('')}
+          ${missingSkills.length ? missingSkills.map(s => `<span class="skill-tag missing">${escapeHtml(s)}</span>`).join('') : '<span style="font-size:13px;color:var(--green)">None — great coverage!</span>'}
         </div>
       </div>
 
@@ -1374,7 +1426,7 @@
           </div>
         </div>
         <div class="skill-tags">
-          ${(data.suggestedSkills || []).map(s => `<span class="skill-tag suggested">${s}</span>`).join('')}
+          ${suggestedSkills.length ? suggestedSkills.map(s => `<span class="skill-tag suggested">${escapeHtml(s)}</span>`).join('') : '<span style="font-size:13px;color:var(--text3)">All suggested keywords covered</span>'}
         </div>
       </div>
 
@@ -1388,18 +1440,18 @@
           </div>
         </div>
         <div class="job-cards">
-          ${(data.jobMatches || []).sort((a, b) => b.match - a.match).map(j => `
+          ${jobMatches.map(j => `
             <div class="job-card">
               <div style="flex:1">
-                <div class="job-role-name">${j.role}</div>
-                <div class="job-company" style="color:var(--text3)">${j.level || 'Mid-level'} • ${j.reason || ''}</div>
+                <div class="job-role-name">${escapeHtml(j.role)}</div>
+                <div class="job-company" style="color:var(--text3)">${escapeHtml(j.level || 'Mid-level')} • ${escapeHtml(j.reason || '')}</div>
               </div>
               <div class="match-bar-wrap">
                 <div class="match-bar">
-                  <div class="match-fill" style="width:${j.match}%;background:${getScoreColor(j.match)}"></div>
+                  <div class="match-fill" style="width:${Number(j.match)}%;background:${getScoreColor(j.match)}"></div>
                 </div>
               </div>
-              <div class="match-pct" style="color:${getScoreColor(j.match)}">${j.match}%</div>
+              <div class="match-pct" style="color:${getScoreColor(j.match)}">${Number(j.match)}%</div>
             </div>
           `).join('')}
         </div>
@@ -1415,7 +1467,7 @@
           </div>
         </div>
         <div style="background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:14px;font-family:monospace;font-size:12px;color:var(--text2);white-space:pre-wrap;max-height:220px;overflow-y:auto;line-height:1.6">
-${(data.extractedText || 'No text extracted.').replace(/</g, '&lt;').replace(/>/g, '&gt;')}
+${escapeHtml(data.extractedText || 'No text extracted.')}
         </div>
       </div>
 
@@ -1432,7 +1484,7 @@ ${(data.extractedText || 'No text extracted.').replace(/</g, '&lt;').replace(/>/
           ${(data.improvements || []).map((imp, i) => `
             <div class="improvement-item">
               <div class="improvement-num">${i + 1}</div>
-              <div class="improvement-text">${imp}</div>
+              <div class="improvement-text">${escapeHtml(imp)}</div>
             </div>
           `).join('')}
         </div>
@@ -1441,15 +1493,29 @@ ${(data.extractedText || 'No text extracted.').replace(/</g, '&lt;').replace(/>/
   `;
     }
 
+    function getHistoryKey() {
+      const email = currentUser && currentUser.email ? currentUser.email.trim().toLowerCase() : 'guest';
+      return 'resumeai_history_' + email;
+    }
+
     function saveHistory(data, roles) {
       const entry = { id: Date.now(), date: new Date().toLocaleDateString(), atsScore: data.atsScore, roles, candidateName: data.candidateName };
       analysisHistory.unshift(entry);
-      localStorage.setItem('resumeai_history', JSON.stringify(analysisHistory));
+      localStorage.setItem(getHistoryKey(), JSON.stringify(analysisHistory));
+      renderHistory();
     }
 
     function loadHistory() {
-      const saved = localStorage.getItem('resumeai_history');
-      if (saved) analysisHistory = JSON.parse(saved);
+      analysisHistory = [];
+      const saved = localStorage.getItem(getHistoryKey());
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) analysisHistory = parsed;
+        } catch (_e) {
+          localStorage.removeItem(getHistoryKey());
+        }
+      }
       renderHistory();
     }
 
@@ -1462,10 +1528,10 @@ ${(data.extractedText || 'No text extracted.').replace(/</g, '&lt;').replace(/>/
       el.innerHTML = analysisHistory.map(h => `
     <div class="job-card" style="margin-bottom:10px">
       <div style="flex:1">
-        <div class="job-role-name">${h.candidateName || 'Resume Analysis'}</div>
-        <div class="job-company">${h.date} • ${h.roles.slice(0, 2).join(', ')}</div>
+        <div class="job-role-name">${escapeHtml(h.candidateName || 'Resume Analysis')}</div>
+        <div class="job-company">${escapeHtml(h.date)} • ${escapeHtml((h.roles || []).slice(0, 2).join(', '))}</div>
       </div>
-      <div class="match-pct" style="color:${getScoreColor(h.atsScore)}">${h.atsScore}</div>
+      <div class="match-pct" style="color:${getScoreColor(h.atsScore)}">${Number(h.atsScore)}</div>
       <div style="font-size:11px;color:var(--text3)">ATS</div>
     </div>
   `).join('');

@@ -3,3 +3,9 @@ __pycache__/
 *.pyc
 .env
 users.csv
+*.db
+*.db-wal
+*.db-shm
+instance/
+.pytest_cache/
+frontend/node_modules/
