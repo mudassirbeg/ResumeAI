@@ -20,7 +20,20 @@ async function request(path, options = {}) {
   if (isMutating && !skipCsrf) {
     let token = csrfTokenMemory;
     if (!token) {
-      token = await fetchCsrfToken().catch(() => null);
+      try {
+        token = await fetchCsrfToken();
+      } catch (csrfErr) {
+        if (csrfErr.status === 401 && !skipUnauthorized) {
+          csrfTokenMemory = null;
+          if (unauthorizedHandler) {
+            unauthorizedHandler();
+          }
+          const err = new Error('Your session has expired or you are not signed in. Please sign in again.');
+          err.status = 401;
+          throw err;
+        }
+        token = null;
+      }
     }
     if (token) {
       headers.set('X-CSRF-Token', token);

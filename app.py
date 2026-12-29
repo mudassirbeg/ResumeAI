@@ -65,7 +65,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     )
     cors_raw = (test_config or {}).get('CORS_ORIGINS') or os.environ.get(
         'CORS_ORIGINS',
-        'http://localhost:5173,http://127.0.0.1:5173,http://127.0.0.1:5000',
+        'http://localhost:5173,http://localhost:5000,http://127.0.0.1:5173,http://127.0.0.1:5000',
     )
     origins = [o.strip() for o in str(cors_raw).split(',') if o.strip()]
 
@@ -323,7 +323,18 @@ def create_app(test_config: dict | None = None) -> Flask:
     @login_required
     def api_csrf_token():
         raw_token = request.cookies.get(app.config['SESSION_COOKIE_NAME'], '')
-        return jsonify({'success': True, 'csrfToken': derive_csrf_token(app.config['SECRET_KEY'], raw_token)})
+        csrf_token = derive_csrf_token(app.config['SECRET_KEY'], raw_token)
+        resp = make_response(jsonify({'success': True, 'csrfToken': csrf_token}), 200)
+        resp.set_cookie(
+            app.config['CSRF_COOKIE_NAME'],
+            csrf_token,
+            max_age=app.config['SESSION_TTL_HOURS'] * 3600,
+            httponly=False,
+            samesite='Lax',
+            secure=app.config['SESSION_COOKIE_SECURE'],
+            path='/',
+        )
+        return resp
 
     @app.route('/api/auth/session', methods=['GET'])
     def api_session_status():
@@ -564,8 +575,11 @@ def create_app(test_config: dict | None = None) -> Flask:
     def serve_spa(_subpath: str | None = None):
         dist_index = os.path.join(DIST_DIR, 'index.html')
         if os.path.isfile(dist_index):
-            return send_from_directory(DIST_DIR, 'index.html')
-        return send_from_directory(BASE_DIR, 'ai_resume_analyzer_job_matcher.html')
+            resp = make_response(send_from_directory(DIST_DIR, 'index.html'))
+        else:
+            resp = make_response(send_from_directory(BASE_DIR, 'ai_resume_analyzer_job_matcher.html'))
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp
 
     return app
 
@@ -575,5 +589,6 @@ app = create_app()
 
 if __name__ == '__main__':
     debug_enabled = os.environ.get('FLASK_DEBUG') == '1'
+    host = os.environ.get('HOST', 'localhost')
     port = int(os.environ.get('PORT', 5000))
-    app.run(debug=debug_enabled, port=port)
+    app.run(host=host, debug=debug_enabled, port=port)

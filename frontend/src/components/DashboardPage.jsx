@@ -90,6 +90,9 @@ export default function DashboardPage({ onToast }) {
       onToast('✅ Analysis saved to your dashboard!');
       navigate(`/results/${result.analysisId}`, { state: { analysis: result } });
     } catch (err) {
+      if (err.status === 401) {
+        return;
+      }
       const msg = err.message || 'Analysis failed.';
       setErrorMsg(msg);
       onToast(`⚠️ ${msg}`);
